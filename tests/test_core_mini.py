@@ -4,7 +4,8 @@ from threading import Lock
 from types import SimpleNamespace
 from contextlib import contextmanager, nullcontext
 
-from core_mini.chat import CoreMini
+from core_mini.calculator import calculate
+from core_mini.chat import CASUAL_SYSTEM, SYSTEM, CoreMini, system_for
 from core_mini.router import route
 
 
@@ -68,7 +69,7 @@ class ChatTests(unittest.TestCase):
 
             self.bot.model.generate.side_effect = fail
             with self.assertRaisesRegex(RuntimeError, "interrupted"):
-                self.bot.answer([user(prompt)])
+                self.bot.answer([user(prompt)], conversation=False)
             self.assertTrue(self.enabled)
 
     def test_invalid_turns_and_context(self):
@@ -79,7 +80,32 @@ class ChatTests(unittest.TestCase):
 
     def test_history_is_trimmed_in_pairs(self):
         turns = [user("x" * 2048), {"role": "assistant", "content": "old reply"}, user("Calculate 1 + 2.")]
-        self.assertEqual(self.bot.answer(turns), "answer")
+        self.assertEqual(self.bot.answer(turns, conversation=False), "answer")
         rendered = self.bot.tokenizer.apply_chat_template.call_args.args[0]
         self.assertEqual(rendered[1:], turns[-1:])
         self.bot.model.disable_adapter.assert_not_called()
+
+    def test_calculation_uses_last_turn_without_generation(self):
+        turns = [user("Hey"), {"role": "assistant", "content": "Hello"}, user("Calculate (12 − 3) ÷ 2.")]
+        self.assertEqual(self.bot.answer(turns), "9/2")
+        self.bot.model.generate.assert_not_called()
+
+
+class ConversationPolicyTests(unittest.TestCase):
+    def test_technical_requests_keep_neutral_prompt(self):
+        self.assertEqual(system_for([user("Hi, write a function that sorts names.")], "base"), SYSTEM)
+        self.assertEqual(system_for([user("Explain entropy.")], "adapter"), SYSTEM)
+
+    def test_casual_followup_keeps_direct_tone(self):
+        turns = [user("I’m nervous about my talk."), {"role": "assistant", "content": "You can rehearse it."},
+                 user("Yeah, it’s the first sentence that worries me.")]
+        self.assertEqual(system_for(turns, "adapter"), CASUAL_SYSTEM)
+
+    def test_exact_arithmetic_defers_on_non_arithmetic(self):
+        self.assertEqual(calculate("What is 0.1 + 0.2?"), "3/10")
+        self.assertEqual(calculate("Calculate (0.1 + 0.2) × 3."), "9/10")
+        self.assertEqual(calculate("1 ÷ 0"), "Division by zero is undefined.")
+        for prompt in ("2 ** 99", "9 // 2", "1 / 0 + 2 ** 3", "2 ^ 3", "Apply a 20% discount to 30",
+                       "Calculate 2+3 and explain", "Calculate 8 + float(4)", "2", "9/3\nprint(2)"):
+            with self.subTest(prompt=prompt):
+                self.assertIsNone(calculate(prompt))

@@ -26,6 +26,16 @@ and pass an alternating list of user and assistant text messages to
 `answer(messages)`. The model reserves room for the response by dropping the
 oldest complete turns when the prompt would exceed 2,048 tokens.
 
+The runner uses a shorter, direct tone for recognizable small talk and
+continues that tone on conversational follow-ups. Technical requests use
+the neutral prompt. For standalone arithmetic with addition, subtraction,
+multiplication, or division, it calculates the exact result. Fractions
+are returned in reduced form, and questions asking for an explanation
+go through the model.
+
+Pass `--neutral` on the command line or `conversation=False` to
+`answer()` to reproduce the original prompt and generation behavior.
+
 ## Reproduce the benchmark replay
 
 The November 29 v0.3 run generated base and adapter answers to identical
