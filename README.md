@@ -2,6 +2,12 @@
 
 For Spexcon Core Mini, see the [experimental v0.3 inference runner and evaluation](core_mini/README.md).
 
+Pushes to `core_mini/` on `main` run the tests and sync Python and Markdown
+files to the matching folder in the [Core Mini model repository](https://huggingface.co/menacing-aura/Spexcon-Core-Mini).
+GitHub Actions authenticates through the model repository's Trusted Publishers
+settings, scoped to `menacing-aura/Spexcon-AI`, branch `main`, and workflow
+`sync-core-mini.yml`. The workflow also supports manual runs.
+
 **Spexcon S1** is an experimental language-model project focused on model development, training, evaluation, and reproducible experiments.
 
 > **Status:** Early development. Training code, configs, checkpoints, and benchmarks will be added as the project evolves.
