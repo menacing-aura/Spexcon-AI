@@ -100,3 +100,36 @@ knowledge and conversation, so the candidate is retained for research.
 
 [Training source](https://github.com/menacing-aura/Spexcon-AI/tree/main/training/core_mini)
 and [private run and checkpoint](https://www.kaggle.com/code/yakuroexe/spexcon-core-mini-technical-continuation)
+
+## December 4 v0.4 training sweep
+
+Three independent continuations from v0.3 completed 15, 25, and 40 optimizer
+updates. A used a knowledge-heavy mix, B added conversational replay, and C
+used the largest replay mix with a lower learning rate. Each candidate
+generated fresh answers to the same 229 frozen prompts. The scoring process
+reproduced the parent's stored grades on all 229, including coding in an
+isolated Linux sandbox.
+
+| Score | v0.3 | A | B | C |
+| --- | ---: | ---: | ---: | ---: |
+| Coding | 25/40 | 23/40 | 23/40 | 24/40 |
+| Math | 34/40 | 31/40 | 28/40 | 31/40 |
+| Reasoning | 21/30 | 21/30 | 19/30 | 22/30 |
+| Knowledge | 15/30 | 15/30 | 14/30 | 14/30 |
+| Hallucination checks | 15/15 | 15/15 | 15/15 | 15/15 |
+| Uncertainty | 17/20 | 17/20 | 17/20 | 17/20 |
+| Context | 12/12 | 12/12 | 12/12 | 12/12 |
+| Instruction following | 14/15 | 13/15 | 13/15 | 13/15 |
+| Casual conversation | 10/12 | 11/12 | 11/12 | 11/12 |
+| Verbosity | 10/10 | 10/10 | 10/10 | 10/10 |
+| **Overall** | **173/224** | **168/224** | **162/224** | **169/224** |
+| Identity (separate) | 5/5 | 5/5 | 5/5 | 5/5 |
+
+The goal was at least 20/30 knowledge and 178/224 overall, with every other
+category at or above v0.3. All three fell short, so v0.3 remains the reference
+checkpoint and the candidates are retained for research. This sweep compares
+complete training recipes. It cannot isolate the effects of learning rate,
+training duration, and example mix.
+
+[Training recipes and scorer](https://github.com/menacing-aura/Spexcon-AI/tree/main/training/core_mini) ·
+[Private Kaggle sweep](https://www.kaggle.com/code/yakuroexe/spexcon-core-mini-v0-4-training-sweep)

@@ -76,7 +76,7 @@ def training_set(root, holdout):
     return rows
 
 
-def train(root, lib, holdout):
+def train(root, lib, holdout, *, selected=None, learning_rate=1.5e-5):
     from unsloth import FastLanguageModel
     import torch
     from datasets import Dataset
@@ -95,7 +95,7 @@ def train(root, lib, holdout):
     probe = next(p for n,p in trainable if "lora_B" in n)
     initial = probe.detach().float().cpu().clone()
     encoded, counts = [], Counter()
-    for new,row in training_set(root, holdout):
+    for new,row in selected if selected is not None else training_set(root, holdout):
         messages = [{"role":"system","content":lib.assign_system(row)}, *row["messages"]]
         try:
             item = lib.mask_assistant(messages, tok, row["id"])
@@ -105,11 +105,15 @@ def train(root, lib, holdout):
             continue
         if len(item["input_ids"]) <= lib.MAX_LENGTH:
             encoded.append(item)
-            counts["new_technical" if new else "replay_"+row["category"]] += 1
-    assert counts["new_technical"] >= 180 and len(encoded)-counts["new_technical"] >= 35, counts
+            label = row.get("training_group", "new_technical" if new else "replay_"+row["category"])
+            counts[label] += 1
+    if selected is None:
+        assert counts["new_technical"] >= 180 and len(encoded)-counts["new_technical"] >= 35, counts
+    else:
+        assert len(encoded) >= math.ceil(0.95 * len(selected)), (len(encoded), len(selected))
     args = TrainingArguments(
         output_dir=str(OUT/"trainer"), num_train_epochs=1, per_device_train_batch_size=1,
-        gradient_accumulation_steps=8, learning_rate=1.5e-5, fp16=True, bf16=False,
+        gradient_accumulation_steps=8, learning_rate=learning_rate, fp16=True, bf16=False,
         optim="adamw_8bit", lr_scheduler_type="cosine", warmup_steps=2, weight_decay=0.01,
         gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant":False},
         seed=SEED, data_seed=SEED, save_strategy="no", logging_steps=5,
