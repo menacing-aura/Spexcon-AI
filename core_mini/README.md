@@ -74,3 +74,29 @@ developer and produced the same reply on both calls.
 Authorized users can obtain the adapter and evaluation inputs from the
 [private v0.3 training run](https://www.kaggle.com/code/yakuroexe/spexcon-core-mini-v0-3-training).
 The [released adapter](https://huggingface.co/YONKWd/Spexcon-Core-Mini/tree/0f8a96dd82e3cdf368ecf089500a9d4b0603d43f) is v0.2.
+
+## December 3 technical training experiment
+
+A private Kaggle run continued the v0.3 SFT adapter for one epoch with
+240 new technical examples and 88 replay examples. It used the parent's
+rank-32 rsLoRA configuration, a learning rate of 0.000015, and seed 3407.
+Training completed 41 updates on 9,433 supervised tokens. Training loss was
+0.553. The saved candidate's SHA-256 is
+`308da5167de227b15422c281eadb34c0dfd8e646a932a4474853380904c76736`.
+
+| Frozen comparison | v0.3 | Technical candidate |
+| --- | ---: | ---: |
+| Knowledge | 15/30 | 17/30 |
+| Math | 34/40 | 26/40 |
+| Casual conversation | 10/12 | 11/12 |
+| Non-coding capability total | 148/184 | 143/184 |
+| Identity (scored separately) | 5/5 | 5/5 |
+| Same 184 items with inference routing (replay) | 154/184 | 154/184 |
+
+The candidate generated fresh answers to 189 frozen prompts. The comparison
+uses the parent's stored grades under the same prompt and decoding settings.
+Coding performance was unmeasured. The math regression outweighed gains in
+knowledge and conversation, so the candidate is retained for research.
+
+[Training source](https://github.com/menacing-aura/Spexcon-AI/tree/main/training/core_mini)
+and [private run and checkpoint](https://www.kaggle.com/code/yakuroexe/spexcon-core-mini-technical-continuation)
