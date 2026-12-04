@@ -133,3 +133,29 @@ training duration, and example mix.
 
 [Training recipes and scorer](https://github.com/menacing-aura/Spexcon-AI/tree/main/training/core_mini) ·
 [Private Kaggle sweep](https://www.kaggle.com/code/yakuroexe/spexcon-core-mini-v0-4-training-sweep)
+
+## December 4 worked-example continuation
+
+The follow-up trained one trajectory from v0.3 at a 0.000002 learning rate
+using 58 worked technical explanations and 38 replay examples. It reached
+the 12-update cap after the update-4 and update-8 checkpoints missed
+the early gates. Final training loss was 1.164.
+
+| Frozen benchmark | v0.3 | Update 4 | Update 8 | Update 12 |
+| --- | ---: | ---: | ---: | ---: |
+| Knowledge | 15/30 | 15/30 | 15/30 | 15/30 |
+| Math | 34/40 | 32/40 | 33/40 | 30/40 |
+| Coding | 25/40 | 25/40 | 24/40 | 24/40 |
+| Reasoning | 21/30 | 21/30 | 22/30 | 22/30 |
+| Other capability items | 78/84 | 79/84 | 79/84 | 79/84 |
+| **Overall** | **173/224** | **172/224** | **173/224** | **170/224** |
+
+All three reached 11/12 on casual conversation, up from 10/12. Every other
+behavior score, including the separate 5/5 identity check, matched v0.3.
+The target was 18/30 knowledge and 176/224 overall with every other category
+at or above v0.3. None qualified. Update 8 recovered one math answer
+relative to update 4, then update 12 lost three. These observations apply
+to this one training trajectory. v0.3 remains the reference.
+
+[Reproduction instructions](https://github.com/menacing-aura/Spexcon-AI/tree/main/training/core_mini#worked-example-continuation) ·
+[Private Kaggle run](https://www.kaggle.com/code/yakuroexe/spexcon-core-mini-worked-continuation)

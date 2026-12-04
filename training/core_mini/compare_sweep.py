@@ -49,7 +49,7 @@ def isolated_tests(code, tests, timeout=15):
         return result.returncode == 0,errors.read().decode(errors="replace")
 
 
-def compare(root, generations, output):
+def compare(root, generations, output, *, knowledge=20, overall=178):
     if not shutil.which("bwrap") or not Path("/usr/bin/python3").is_file():
         raise RuntimeError("Install bubblewrap and use Linux to grade generated Python.")
     ok, error = isolated_tests(
@@ -82,12 +82,13 @@ def compare(root, generations, output):
     baseline, grades = score(root/"eval/gen__v0.3.jsonl")
     prior = {r["id"]:r["pass"] for r in read_rows(root/"eval/items__v0.3.jsonl")}
     assert prior == {r["id"]:r["pass"] for r in grades}, "Parent scores did not reproduce."
-    limits = {k:max(v["pass"],MINIMUM.get(k,0)) for k,v in baseline["by_category"].items()}
-    report = {"required":{"categories":limits,"capability":178},"parent":baseline,"candidates":{}}
+    minimum = {**MINIMUM,"knowledge":knowledge}
+    limits = {k:max(v["pass"],minimum.get(k,0)) for k,v in baseline["by_category"].items()}
+    report = {"required":{"categories":limits,"capability":overall},"parent":baseline,"candidates":{}}
     for label,path in generations.items():
         model, items = score(path)
         failures = [k for k,v in limits.items() if model["by_category"][k]["pass"] < v]
-        if model["total"]["capability_pass"] < 178:
+        if model["total"]["capability_pass"] < overall:
             failures.append("capability")
         report["candidates"][label] = {
             **model, "passed_gate":not failures, "failed_metrics":failures,
@@ -102,6 +103,8 @@ if __name__ == "__main__":
     parser.add_argument("parent",type=Path)
     parser.add_argument("output",type=Path)
     parser.add_argument("candidates",nargs="*",help="LABEL=PATH for each complete generation file")
-    args = parser.parse_args()
+    parser.add_argument("--knowledge",type=int,default=20)
+    parser.add_argument("--overall",type=int,default=178)
+    args = parser.parse_intermixed_args()
     generations = {k:Path(v) for k,v in (value.split("=",1) for value in args.candidates)}
-    compare(args.parent,generations,args.output)
+    compare(args.parent,generations,args.output,knowledge=args.knowledge,overall=args.overall)

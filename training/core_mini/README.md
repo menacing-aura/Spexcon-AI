@@ -34,3 +34,31 @@ python training/core_mini/compare_sweep.py /path/to/core-mini-v03 comparison.jso
 
 The target is 20/30 knowledge and 178/224 overall while matching or exceeding
 the parent in every other category, including identity.
+
+## Worked-example continuation
+
+The [private follow-up run](https://www.kaggle.com/code/yakuroexe/spexcon-core-mini-worked-continuation)
+trains one trajectory from the same verified v0.3 weights at a 0.000002
+learning rate. Its 96 examples include 58 worked technical explanations,
+16 math, 8 reasoning, 7 conversational, and 7 instruction-following examples.
+The four replay groups come from v0.3 training data. The selection checks
+normalized prompts and shared 12-word sequences against the frozen benchmark.
+
+Run `worked_continuation.py train` from the attached private notebook. Set
+`CUDA_VISIBLE_DEVICES` for the training device and `SPX_EVAL_GPU` to the
+second physical GPU for inference. The trainer saves and evaluates at
+updates 4, 8, and 12. An early checkpoint that clears the non-coding screen
+pauses further training for isolated coding verification.
+
+Apply the new thresholds when grading the saved generations.
+
+```sh
+python training/core_mini/compare_sweep.py --knowledge 18 --overall 176 \
+  /path/to/core-mini-v03 comparison.json \
+  4=/path/to/step-4/eval/gen__4.jsonl \
+  8=/path/to/step-8/eval/gen__8.jsonl \
+  12=/path/to/step-12/eval/gen__12.jsonl
+```
+
+Use the generation files for the checkpoints reached by the run. The
+comparison also requires each category to meet its v0.3 floor.

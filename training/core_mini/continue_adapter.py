@@ -76,12 +76,12 @@ def training_set(root, holdout):
     return rows
 
 
-def train(root, lib, holdout, *, selected=None, learning_rate=1.5e-5):
+def train(root, lib, holdout, *, selected=None, learning_rate=1.5e-5, checkpoint_callback=None):
     from unsloth import FastLanguageModel
     import torch
     from datasets import Dataset
     from peft import PeftModel
-    from transformers import DataCollatorForSeq2Seq, Trainer, TrainingArguments
+    from transformers import DataCollatorForSeq2Seq, Trainer, TrainerCallback, TrainingArguments
 
     adapter = root / "train/sft_adapter"
     base, tok = lib.fresh_base()
@@ -111,6 +111,8 @@ def train(root, lib, holdout, *, selected=None, learning_rate=1.5e-5):
         assert counts["new_technical"] >= 180 and len(encoded)-counts["new_technical"] >= 35, counts
     else:
         assert len(encoded) >= math.ceil(0.95 * len(selected)), (len(encoded), len(selected))
+    if checkpoint_callback is not None:
+        assert len(encoded) == len(selected), "Checkpoint experiment requires all selected examples."
     args = TrainingArguments(
         output_dir=str(OUT/"trainer"), num_train_epochs=1, per_device_train_batch_size=1,
         gradient_accumulation_steps=8, learning_rate=learning_rate, fp16=True, bf16=False,
@@ -124,16 +126,30 @@ def train(root, lib, holdout, *, selected=None, learning_rate=1.5e-5):
               "examples":dict(counts), "rows":len(encoded), "supervised_tokens":
               sum(sum(y!=-100 for y in row["labels"]) for row in encoded)}
     print("Training started", report, flush=True)
+    stopped_at = None
+
+    class CheckpointCallback(TrainerCallback):
+        def on_step_end(self, args, state, control, **kwargs):
+            nonlocal stopped_at
+            if checkpoint_callback(state.global_step, model, tok, report):
+                stopped_at = state.global_step
+                control.should_training_stop = True
+            return control
+
     trainer = Trainer(model=model, args=args, train_dataset=Dataset.from_list(encoded),
-                      data_collator=DataCollatorForSeq2Seq(tok,pad_to_multiple_of=8,label_pad_token_id=-100))
+                      data_collator=DataCollatorForSeq2Seq(tok,pad_to_multiple_of=8,label_pad_token_id=-100),
+                      callbacks=[CheckpointCallback()] if checkpoint_callback is not None else [])
     result = trainer.train()
     change = (probe.detach().float().cpu()-initial).abs().max().item()
-    assert result.global_step == math.ceil(len(encoded)/8) and math.isfinite(result.training_loss)
+    assert result.global_step == (stopped_at or math.ceil(len(encoded)/8)) and math.isfinite(result.training_loss)
     assert math.isfinite(change) and change > 0, "Adapter probe did not update"
     report.update(steps=result.global_step, training_loss=result.training_loss, max_probe_change=change)
     candidate = OUT/"candidate_adapter"
-    assert not candidate.exists()
-    lib.save_adapter(model,tok,candidate,report)
+    if checkpoint_callback is None:
+        assert not candidate.exists()
+        lib.save_adapter(model,tok,candidate,report)
+    else:
+        candidate = OUT/f"step-{result.global_step}"/"candidate_adapter"
     report["adapter_sha256"] = digest(candidate/"adapter_model.safetensors")
     write_report("training_report.json",report)
     print("Adapter saved", report, flush=True)
