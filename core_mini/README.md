@@ -36,6 +36,28 @@ go through the model.
 Pass `--neutral` on the command line or `conversation=False` to
 `answer()` to reproduce the original prompt and generation behavior.
 
+Omit the prompt for an interactive terminal chat. Add `--chat-file` to save
+each completed exchange locally and resume it later with the same command.
+
+```sh
+python -m core_mini.chat --adapter "$RUN/train/sft_adapter" --chat-file ./chat.json
+```
+
+Use `/undo` to remove the last exchange or `/retry` to request a different
+version of the last reply. `/style brief`, `/style balanced`, and
+`/style detailed` change the replies that follow. The `--style` flag can
+also set the style for a single prompt.
+
+Straightforward percentages and unit conversions work without loading an
+adapter. Supported units cover common lengths, weights, volumes, times,
+and temperatures. Values rounded to six decimal places are marked with
+`≈`.
+
+```sh
+python -m core_mini.chat 'What is 17.5% of 240?'
+python -m core_mini.chat 'Convert 72 °F to °C.'
+```
+
 ## Reproduce the benchmark replay
 
 The November 29 v0.3 run generated base and adapter answers to identical

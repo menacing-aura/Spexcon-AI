@@ -90,6 +90,18 @@ class ChatTests(unittest.TestCase):
         self.assertEqual(self.bot.answer(turns), "9/2")
         self.bot.model.generate.assert_not_called()
 
+    def test_retry_sampling_and_style_are_per_reply(self):
+        self.bot.answer([user("Hello!")], style="brief", temperature=0.7)
+        replay = self.bot.model.generate.call_args.kwargs["generation_config"]
+        self.assertTrue(replay.do_sample)
+        self.assertEqual(replay.temperature, 0.7)
+        system = self.bot.tokenizer.apply_chat_template.call_args.args[0][0]["content"]
+        self.assertIn("Keep it concise.", system)
+        self.bot.answer([user("Hello!")])
+        regular = self.bot.model.generate.call_args.kwargs["generation_config"]
+        self.assertFalse(regular.do_sample)
+        self.assertIsNone(regular.temperature)
+
 
 class ConversationPolicyTests(unittest.TestCase):
     def test_technical_requests_keep_neutral_prompt(self):
