@@ -6,7 +6,8 @@ import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-HELP = "Commands: /undo, /retry, /style brief|balanced|detailed, /help, /quit"
+HELP = "Commands: /undo, /retry, /style brief|balanced|detailed, /think auto|on|off, /help, /quit"
+THINK_MODES = ("auto", "on", "off")
 STYLES = {
     "brief": ("Keep it concise. Include the essentials and honor any explicit length request.", 96),
     "balanced": ("", 192),
@@ -69,7 +70,7 @@ def _save(path, messages, previous):
                 temporary.unlink(missing_ok=True)
 
 
-def run_session(answer, turns, style, path, *, read=input, write=print):
+def run_session(answer, turns, style, path, *, think="auto", read=input, write=print):
     write(HELP)
     if turns:
         write(f"Resumed {len(turns) // 2} exchanges.")
@@ -94,6 +95,13 @@ def run_session(answer, turns, style, path, *, read=input, write=print):
             else:
                 write(f"Reply style: {style}. Choose brief, balanced, or detailed.")
             continue
+        if command == "/think":
+            if argument in THINK_MODES:
+                think = argument
+                write(f"Thinking mode: {think}")
+            else:
+                write(f"Thinking mode: {think}. Choose auto, on, or off.")
+            continue
         if command in {"/undo", "/retry"} and (not turns or argument):
             write("Use /undo or /retry after a completed exchange.")
             continue
@@ -107,7 +115,7 @@ def run_session(answer, turns, style, path, *, read=input, write=print):
             else:
                 retry = command == "/retry"
                 pending = turns[:-1] if retry else [*turns, {"role":"user","content":prompt}]
-                reply = answer(pending, style, temperature=0.7 if retry else None)
+                reply = answer(pending, style, temperature=0.7 if retry else None, think=think)
                 if not reply.strip():
                     raise ValueError("Core Mini returned an empty reply.")
                 updated = [*pending, {"role":"assistant","content":reply}]

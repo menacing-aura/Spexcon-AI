@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from contextlib import contextmanager, nullcontext
 
 from core_mini.calculator import calculate
-from core_mini.chat import CASUAL_SYSTEM, SYSTEM, CoreMini, system_for
+from core_mini.chat import CASUAL_SYSTEM, DRAFT_TOKENS, REVIEW_PROMPT, SYSTEM, CoreMini, system_for
 from core_mini.router import route
 
 
@@ -87,7 +87,7 @@ class ChatTests(unittest.TestCase):
 
     def test_calculation_uses_last_turn_without_generation(self):
         turns = [user("Hey"), {"role": "assistant", "content": "Hello"}, user("Calculate (12 − 3) ÷ 2.")]
-        self.assertEqual(self.bot.answer(turns), "9/2")
+        self.assertEqual(self.bot.answer(turns, think="on"), "9/2")
         self.bot.model.generate.assert_not_called()
 
     def test_retry_sampling_and_style_are_per_reply(self):
@@ -101,6 +101,38 @@ class ChatTests(unittest.TestCase):
         regular = self.bot.model.generate.call_args.kwargs["generation_config"]
         self.assertFalse(regular.do_sample)
         self.assertIsNone(regular.temperature)
+
+    def test_auto_checks_a_hard_answer_and_returns_only_the_revision(self):
+        question = user("Write a function that sorts names.")
+        self.bot.tokenizer.decode.side_effect = ["provisional draft", "checked final"]
+        self.assertEqual(self.bot.answer([question], temperature=0.7), "checked final")
+        draft, final = self.bot.model.generate.call_args_list
+        self.assertEqual(draft.kwargs["generation_config"].max_new_tokens, DRAFT_TOKENS)
+        self.assertFalse(draft.kwargs["generation_config"].do_sample)
+        self.assertTrue(final.kwargs["generation_config"].do_sample)
+        prompt = self.bot.tokenizer.apply_chat_template.call_args.args[0]
+        self.assertEqual(prompt[1:], [
+            question, {"role": "assistant", "content": "provisional draft"}, user(REVIEW_PROMPT),
+        ])
+        self.assertTrue(self.enabled)
+
+    def test_review_obeys_manual_modes(self):
+        for question, mode, count in [
+            ("Hello!", "auto", 1), ("Hello!", "on", 2),
+            ("Write a function that sorts names.", "off", 1),
+        ]:
+            with self.subTest(mode=mode):
+                self.bot.model.generate.reset_mock()
+                self.bot.answer([user(question)], think=mode)
+                self.assertEqual(self.bot.model.generate.call_count, count)
+
+    def test_review_falls_back_when_draft_cannot_fit_in_final_prompt(self):
+        question = user("x" * 1600)
+        self.bot.tokenizer.decode.side_effect = ["x" * 128, "ordinary final"]
+        self.assertEqual(self.bot.answer([question], think="on"), "ordinary final")
+        self.assertEqual(self.bot.model.generate.call_count, 2)
+        final_input = self.bot.model.generate.call_args_list[-1].kwargs["input_ids"]
+        self.assertEqual(final_input.shape[-1], len(SYSTEM) + 1 + len(question["content"]))
 
 
 class ConversationPolicyTests(unittest.TestCase):

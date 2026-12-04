@@ -21,11 +21,12 @@ class SessionTests(unittest.TestCase):
 
             chat(["Hello", "/quit"])
             self.assertEqual([t["content"] for t in read_transcript(path)], ["Hello", "First"])
-            chat(["/style brief", "What next?", "/retry", "/quit"])
+            chat(["/style brief", "/think on", "What next?", "/retry", "/quit"])
             self.assertEqual([t["content"] for t in read_transcript(path)],
                              ["Hello", "First", "What next?", "Second revised"])
             self.assertEqual(answer.call_args.args[1], "brief")
             self.assertEqual(answer.call_args.kwargs["temperature"], 0.7)
+            self.assertEqual(answer.call_args.kwargs["think"], "on")
             self.assertEqual(len(answer.call_args.args[0]), 3)
             chat(["/undo", "New direction", "/quit"])
             self.assertEqual([t["content"] for t in read_transcript(path)],

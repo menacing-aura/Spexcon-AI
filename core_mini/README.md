@@ -48,6 +48,15 @@ version of the last reply. `/style brief`, `/style balanced`, and
 `/style detailed` change the replies that follow. The `--style` flag can
 also set the style for a single prompt.
 
+In `auto` thinking mode, Core Mini drafts and checks answers for recognized
+technical and reasoning requests. The draft is limited to 128 tokens. The
+final reply uses your selected style and is the only answer saved in the chat.
+Use `/think on` to review every model-generated answer or `/think off` for
+one-pass replies. The CLI also accepts `--think auto|on|off`. If there is
+too little context for the review, the runner gives a one-pass reply using
+the original prompt. Exact calculator answers still use their direct path.
+With `--neutral`, automatic review is off. Use `--think on` to override it.
+
 Straightforward percentages and unit conversions work without loading an
 adapter. Supported units cover common lengths, weights, volumes, times,
 and temperatures. Values rounded to six decimal places are marked with

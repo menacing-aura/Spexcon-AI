@@ -9,8 +9,8 @@ import re
 from threading import Lock
 
 from .calculator import calculate
-from .router import route
-from .session import STYLES, read_transcript, run_session
+from .router import CODE, route
+from .session import STYLES, THINK_MODES, read_transcript, run_session
 
 BASE = "unsloth/Ministral-3-3B-Instruct-2512-unsloth-bnb-4bit"
 REVISION = "3ceb2ca98a6774fed19b19fc98d46d7f0d7dd49a"
@@ -29,7 +29,23 @@ SOCIAL = re.compile(
     re.I,
 )
 FOLLOWUP = re.compile(r"^(?:yeah|exactly|right|that|it|i know|i guess|same|maybe|okay|ok|and|but)\b", re.I)
+REVIEW_TASK = re.compile(
+    r"\b(?:do the math|calculate|compute|debug|double.check|check my (?:work|math|logic)|"
+    r"trade.offs?|step by step|pros and cons|compare|diagnose|derive|"
+    r"prove that|verify (?:whether|that)|what would happen if)\b",
+    re.I,
+)
+DRAFT_PROMPT = (
+    "Write a short preliminary answer to the user's latest request. Include any important assumptions, "
+    "calculations, or constraints a reviewer should verify."
+)
+REVIEW_PROMPT = (
+    "Review that preliminary answer against my preceding request. Independently check its facts, "
+    "calculations, assumptions, and requested format. Correct any mistakes and give only the final answer "
+    "to my preceding request. Follow my original instructions and do not mention the review."
+)
 CONTEXT_LENGTH = 2048
+DRAFT_TOKENS = 128
 
 
 def system_for(messages, choice):
@@ -66,7 +82,9 @@ class CoreMini:
         self.model.eval()
         self.lock = Lock()
 
-    def answer(self, messages, max_new_tokens=192, *, conversation=True, style="balanced", temperature=None):
+    def answer(
+        self, messages, max_new_tokens=192, *, conversation=True, style="balanced", temperature=None, think="auto",
+    ):
         if not messages or len(messages) % 2 == 0:
             raise ValueError("Send alternating user and assistant messages ending with a user question.")
         for i, msg in enumerate(messages):
@@ -76,14 +94,14 @@ class CoreMini:
             raise ValueError("Invalid generation budget.")
         if style not in STYLES:
             raise ValueError(f"Unknown reply style: {style}")
+        if think not in THINK_MODES:
+            raise ValueError(f"Unknown thinking mode: {think}")
         if temperature is not None and not 0.1 <= temperature <= 2:
             raise ValueError("Temperature must be between 0.1 and 2.")
         if conversation:
             exact = calculate(messages[-1]["content"])
             if exact is not None:
                 return exact
-
-        import torch
 
         choice = route(messages)
         system = system_for(messages, choice) if conversation else SYSTEM
@@ -92,17 +110,47 @@ class CoreMini:
             system += " " + style_prompt
         turns = list(messages)
         while turns:
-            text = self.tokenizer.apply_chat_template(
-                [{"role": "system", "content": system}, *turns], tokenize=False, add_generation_prompt=True,
-            )
-            inputs = self.tokenizer(text, return_tensors="pt", add_special_tokens=False)
-            length = inputs["input_ids"].shape[-1]
-            if length + max_new_tokens <= CONTEXT_LENGTH:
+            inputs = self._inputs(turns, system)
+            if self._fits(inputs, max_new_tokens):
                 break
             turns = turns[2:]
         else:
             raise ValueError("The last message exceeds the context window.")
 
+        question = messages[-1]["content"]
+        should_review = think == "on" or (
+            think == "auto" and conversation
+            and (choice == "base" or REVIEW_TASK.search(question) or CODE.search(question))
+        )
+        if should_review:
+            draft_inputs = self._inputs(turns, system + " " + DRAFT_PROMPT)
+            if self._fits(draft_inputs, DRAFT_TOKENS):
+                draft = self._generate(draft_inputs, choice, DRAFT_TOKENS, None)
+                if draft:
+                    review_turns = [
+                        *turns,
+                        {"role": "assistant", "content": draft},
+                        {"role": "user", "content": REVIEW_PROMPT},
+                    ]
+                    review_inputs = self._inputs(review_turns, system)
+                    if self._fits(review_inputs, max_new_tokens):
+                        inputs = review_inputs
+        return self._generate(inputs, choice, max_new_tokens, temperature)
+
+    def _inputs(self, turns, system):
+        text = self.tokenizer.apply_chat_template(
+            [{"role": "system", "content": system}, *turns], tokenize=False, add_generation_prompt=True,
+        )
+        return self.tokenizer(text, return_tensors="pt", add_special_tokens=False)
+
+    @staticmethod
+    def _fits(inputs, budget):
+        return inputs["input_ids"].shape[-1] + budget <= CONTEXT_LENGTH
+
+    def _generate(self, inputs, choice, max_new_tokens, temperature):
+        import torch
+
+        length = inputs["input_ids"].shape[-1]
         inputs = inputs.to(next(self.model.parameters()).device)
         gen = deepcopy(self.model.generation_config)
         gen.do_sample, gen.num_beams, gen.max_new_tokens = False, 1, max_new_tokens
@@ -124,6 +172,7 @@ def main(argv=None):
     parser.add_argument("--adapter", type=Path, help="Local v0.3 adapter. Required for model-generated replies.")
     parser.add_argument("--neutral", action="store_true", help="Use the original prompt and generation paths.")
     parser.add_argument("--style", choices=STYLES, default="balanced")
+    parser.add_argument("--think", choices=THINK_MODES, default="auto", help="Review a draft before the final reply.")
     parser.add_argument("--chat-file", type=Path, help="Save and resume this terminal chat in a local JSON file.")
     parser.add_argument("prompt", nargs="?", help="Omit to start a terminal chat.")
     args = parser.parse_args(argv)
@@ -132,7 +181,7 @@ def main(argv=None):
 
     model = None
 
-    def answer(messages, style, temperature=None):
+    def answer(messages, style, temperature=None, think=args.think):
         nonlocal model
         if not args.neutral:
             exact = calculate(messages[-1]["content"])
@@ -143,14 +192,14 @@ def main(argv=None):
         if model is None:
             model = CoreMini(args.adapter)
         return model.answer(messages, STYLES[style][1], conversation=not args.neutral,
-                            style=style, temperature=temperature)
+                            style=style, temperature=temperature, think=think)
 
     try:
         if args.prompt is not None:
             print(answer([{"role": "user", "content": args.prompt}], args.style))
         else:
             messages = read_transcript(args.chat_file)
-            run_session(answer, messages, args.style, args.chat_file)
+            run_session(answer, messages, args.style, args.chat_file, think=args.think)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{parser.prog}: {exc}\n")
 

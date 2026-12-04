@@ -76,7 +76,7 @@ def compare(adapter, holdout, variant, output):
 
     with output.open("w") as stream:
         for key,category,conversation,budget,expected in rows:
-            reply = bot.answer(conversation,max_new_tokens=budget,conversation=not baseline)
+            reply = bot.answer(conversation,max_new_tokens=budget,conversation=not baseline,think="off")
             item = {"id":key,"kind":category,"response":reply,"expected":expected}
             stream.write(json.dumps(item,ensure_ascii=False)+"\n")
             stream.flush()
