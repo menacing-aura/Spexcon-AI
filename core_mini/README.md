@@ -1,0 +1,76 @@
+# Core Mini experimental inference
+
+This runner selects between the v0.3 SFT adapter and its original 4-bit
+Ministral base before generating a reply. It selects the base for recognizable
+single-turn multiple-choice questions, explicit code tasks, and numeric
+calculations. The adapter answers other requests, including all follow-up
+turns. A free-form technical question can still go to the adapter.
+
+## Run a question
+
+Use the v0.3 training run's CUDA environment and its **final SFT adapter**.
+The run recorded Unsloth and Unsloth Zoo 2026.11.12, Transformers 5.17.0,
+PEFT 0.21.2, bitsandbytes 0.50.2, and PyTorch 2.11.0+cu130. The runner uses
+the same pinned base revision, tokenizer template, neutral evaluation system
+message and greedy decoding. One GPU holds the model and adapter.
+
+From the repository root, with the run output mounted at `$RUN` (the
+`core-mini-v03` directory containing `train` and `eval`):
+
+```sh
+python -m core_mini.chat --adapter "$RUN/train/sft_adapter" "Calculate 37 times 19."
+```
+
+For multi-turn use, create one `CoreMini(adapter_path)` from `core_mini.chat`
+and pass an alternating list of user and assistant text messages to
+`answer(messages)`. The model reserves room for the response by dropping the
+oldest complete turns when the prompt would exceed 2,048 tokens.
+
+## Reproduce the benchmark replay
+
+The November 29 v0.3 run generated base and adapter answers to identical
+prompts. The replay routes each prompt using only its messages, then looks up
+the existing grade for the selected answer. It verifies the three private
+input files against their recorded hashes. No GPU or third-party Python
+packages are needed to replay the grades.
+
+With Kaggle access to the source notebook, download the three evaluation
+inputs to a directory **outside** the checkout:
+
+```sh
+kaggle kernels output yakuroexe/spexcon-core-mini-v0-3-training \
+  -p ../core-mini-run --page-size 200 \
+  --file-pattern '/(holdout_v03|items__base|items__v0\.3)\.jsonl$'
+RUN=../core-mini-run/core-mini-v03
+```
+
+```sh
+python -m core_mini.replay "$RUN/eval"
+python -m unittest discover -s tests
+```
+
+| Capability | v0.3 adapter | Routed | Sample size |
+| --- | ---: | ---: | ---: |
+| Knowledge | 15 | 20 | 30 |
+| Coding | 25 | 27 | 40 |
+| Math | 34 | 35 | 40 |
+| Reasoning | 21 | 21 | 30 |
+| Other capability items | 78 | 78 | 84 |
+| **Total** | **173** | **181** | **224** |
+
+The router selected the base on 120 of 224 capability items. Sixteen answers
+changed from a fail to a pass, and eight changed from a pass to a fail.
+The separate identity check scored 5/5 in both cases. These are results on a
+previously measured benchmark whose category scores informed the routing
+design. Accuracy on fresh questions and a full live re-generation of the
+benchmark remain unmeasured. The experiment changes inference behavior and
+uses the existing weights.
+
+On December 3, 2026, a [private Kaggle GPU check](https://www.kaggle.com/code/yakuroexe/core-mini-routed-inference-check)
+loaded the runner and v0.3 adapter. The base answered 23 + 18 with 41.
+Before and after that calculation, the adapter named Conake Studios as its
+developer and produced the same reply on both calls.
+
+Authorized users can obtain the adapter and evaluation inputs from the
+[private v0.3 training run](https://www.kaggle.com/code/yakuroexe/spexcon-core-mini-v0-3-training).
+The [released adapter](https://huggingface.co/YONKWd/Spexcon-Core-Mini/tree/0f8a96dd82e3cdf368ecf089500a9d4b0603d43f) is v0.2.

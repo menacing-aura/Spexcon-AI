@@ -1,5 +1,7 @@
 # Spexcon AI
 
+For Spexcon Core Mini, see the [experimental v0.3 inference runner and evaluation](core_mini/README.md).
+
 **Spexcon S1** is an experimental language-model project focused on model development, training, evaluation, and reproducible experiments.
 
 > **Status:** Early development. Training code, configs, checkpoints, and benchmarks will be added as the project evolves.
